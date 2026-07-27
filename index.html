@@ -1,0 +1,1546 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>SyncWave</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Syne:wght@600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    /* ─── TOKENS ──────────────────────────────────────────────── */
+    :root {
+      --bg:         #0a0a0a;
+      --surface:    #111111;
+      --card:       #181818;
+      --card-2:     #1f1f1f;
+      --border:     rgba(255,255,255,0.07);
+      --border-md:  rgba(255,255,255,0.13);
+      --green:      #22c55e;
+      --green-dim:  rgba(34,197,94,0.12);
+      --green-glow: rgba(34,197,94,0.28);
+      --text:       #f2f2f2;
+      --muted:      #888;
+      --dim:        #444;
+      --danger:     #ef4444;
+      --amber:      #f59e0b;
+      --r-xs: 6px; --r-sm: 10px; --r-md: 14px; --r-lg: 18px; --r-xl: 24px; --r-pill: 999px;
+      --header-h: 56px;
+      --bottom-h: 72px;
+      --safe-bottom: env(safe-area-inset-bottom, 0px);
+    }
+
+    /* ─── RESET ───────────────────────────────────────────────── */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { height: 100%; overflow-x: hidden; }
+    body {
+      font-family: 'Inter', sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      -webkit-font-smoothing: antialiased;
+      -webkit-tap-highlight-color: transparent;
+      overscroll-behavior: none;
+    }
+    input, select, button, textarea {
+      font-family: inherit;
+      -webkit-tap-highlight-color: transparent;
+      touch-action: manipulation;
+    }
+
+    /* ─── ANIMATIONS ──────────────────────────────────────────── */
+    @keyframes fadeUp   { from { opacity:0; transform:translateY(10px) } to { opacity:1; transform:none } }
+    @keyframes pulse    { 0%,100%{opacity:1} 50%{opacity:0.3} }
+    @keyframes slideIn  { from { transform:translateX(-100%) } to { transform:none } }
+    @keyframes toastIn  { from { opacity:0; transform:translateY(8px) scale(.97) } to { opacity:1; transform:none } }
+    @keyframes spin     { to { transform:rotate(360deg) } }
+
+    /* ─── APP SHELL ───────────────────────────────────────────── */
+    #app {
+      display: flex;
+      flex-direction: column;
+      min-height: 100dvh;
+      min-height: 100vh;
+      position: relative;
+    }
+
+    /* ─── HEADER ──────────────────────────────────────────────── */
+    .header {
+      position: sticky; top: 0; z-index: 40;
+      height: var(--header-h);
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      display: flex; align-items: center;
+      padding: 0 14px;
+      gap: 10px;
+      flex-shrink: 0;
+    }
+    .header-menu-btn {
+      width: 38px; height: 38px; border-radius: var(--r-sm);
+      background: transparent; border: none;
+      color: var(--text); cursor: pointer;
+      display: flex; align-items: center; justify-content: center;
+      transition: background .15s;
+      flex-shrink: 0;
+    }
+    .header-menu-btn:hover { background: var(--card); }
+    .header-menu-btn svg { width: 20px; height: 20px; fill: currentColor; }
+    .header-title {
+      font-family: 'Syne', sans-serif;
+      font-size: 1.15rem; font-weight: 800;
+      letter-spacing: -.03em; flex: 1;
+      text-align: center;
+    }
+    .header-title span { color: var(--green); }
+    .header-right {
+      display: flex; align-items: center; gap: 8px;
+      flex-shrink: 0;
+    }
+    .viewer-chip {
+      display: inline-flex; align-items: center; gap: 5px;
+      padding: 5px 10px; border-radius: var(--r-pill);
+      background: var(--card); border: 1px solid var(--border);
+      font-size: 0.75rem; font-weight: 600; color: var(--muted);
+    }
+    .viewer-chip svg { width: 14px; height: 14px; fill: currentColor; }
+    .role-badge {
+      padding: 4px 10px; border-radius: var(--r-pill);
+      font-size: 0.72rem; font-weight: 700;
+      background: var(--green-dim);
+      border: 1px solid rgba(34,197,94,.25);
+      color: var(--green);
+    }
+
+    /* Room info bar (under header, shows when connected) */
+    .room-bar {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 8px 14px;
+      display: flex; align-items: center; gap: 8px;
+      font-size: 0.78rem; font-weight: 500;
+    }
+    .room-bar.hidden { display: none; }
+    .room-bar-id {
+      font-weight: 700; color: var(--text);
+      background: var(--card); border: 1px solid var(--border);
+      border-radius: var(--r-xs);
+      padding: 3px 8px;
+    }
+    .room-bar-copy {
+      background: none; border: none; cursor: pointer;
+      color: var(--muted); font-size: 0.85rem;
+      padding: 2px 6px; border-radius: 4px;
+      transition: color .15s;
+    }
+    .room-bar-copy:hover { color: var(--green); }
+
+    /* ─── SCROLL BODY ─────────────────────────────────────────── */
+    .scroll-body {
+      flex: 1;
+      overflow-y: auto;
+      overflow-x: hidden;
+      padding-bottom: calc(var(--bottom-h) + var(--safe-bottom) + 8px);
+      -webkit-overflow-scrolling: touch;
+    }
+
+    /* ─── VIDEO SECTION ───────────────────────────────────────── */
+    .video-section { background: #000; position: relative; }
+    .video-wrap {
+      width: 100%;
+      aspect-ratio: 16/9;
+      position: relative;
+      background: #000;
+    }
+    #player, #overlay { position: absolute; inset: 0; width: 100%; height: 100%; }
+    #player iframe { width:100%; height:100%; display:block; border:0; pointer-events:none; }
+    #playerBlocker  { position:absolute; inset:0; z-index:1; background:transparent; }
+    #overlay {
+      display: flex; flex-direction: column;
+      align-items: center; justify-content: center;
+      text-align: center; padding: 20px;
+      background: linear-gradient(160deg, rgba(0,0,0,.05) 0%, rgba(0,0,0,.7) 100%);
+      z-index: 3;
+    }
+    .overlay-icon {
+      width: 56px; height: 56px; border-radius: 50%;
+      background: var(--green-dim);
+      border: 1px solid rgba(34,197,94,.3);
+      display: flex; align-items: center; justify-content: center; margin-bottom: 12px;
+    }
+    .overlay-icon svg { width: 24px; height: 24px; fill: var(--green); }
+    #overlayTitle { font-family:'Syne',sans-serif; font-size:1.1rem; font-weight:700; margin-bottom:6px; }
+    #overlayText  { font-size:0.8rem; color:var(--muted); max-width:280px; line-height:1.6; }
+    .sp-btn-link  { display:inline-flex; align-items:center; justify-content:center;
+                    min-width:140px; text-decoration:none; margin-top:12px; }
+
+    /* Progress bar overlay */
+    .video-progress {
+      position: absolute; bottom: 0; left: 0; right: 0;
+      height: 3px; background: rgba(255,255,255,.12); z-index: 5;
+      cursor: pointer;
+    }
+    .video-progress-fill {
+      height: 100%; background: var(--green);
+      width: 0%; transition: width .3s linear;
+    }
+
+    /* ─── NOW PLAYING ROW ─────────────────────────────────────── */
+    .now-playing-row {
+      padding: 14px 14px 10px;
+      border-bottom: 1px solid var(--border);
+      animation: fadeUp .35s ease both;
+    }
+    .np-badge {
+      display: inline-flex; align-items: center; gap: 6px;
+      font-size: 0.68rem; font-weight: 700;
+      color: var(--green);
+      background: var(--green-dim);
+      border: 1px solid rgba(34,197,94,.2);
+      border-radius: var(--r-pill);
+      padding: 3px 9px;
+      margin-bottom: 8px;
+      letter-spacing: .04em;
+    }
+    .np-badge .dot {
+      width: 5px; height: 5px; border-radius: 50%;
+      background: var(--green); animation: pulse 2s infinite;
+    }
+    .np-title {
+      font-size: 1rem; font-weight: 700;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+      margin-bottom: 2px;
+    }
+    .np-sub { font-size: 0.76rem; color: var(--muted); }
+
+    /* Host URL toolbar (inside now-playing row) */
+    .host-toolbar {
+      margin-top: 10px;
+      display: flex; gap: 6px;
+    }
+    .host-toolbar.hidden { display: none; }
+    .host-toolbar .ht-input {
+      flex: 1;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--r-sm);
+      padding: 9px 12px;
+      color: var(--text);
+      font-size: 0.82rem;
+      outline: none;
+    }
+    .host-toolbar .ht-input:focus { border-color: var(--border-md); }
+    .host-toolbar .ht-input::placeholder { color: var(--dim); }
+    .host-toolbar .ht-btn {
+      background: var(--green); color: #000;
+      border: none; border-radius: var(--r-sm);
+      font-size: 0.8rem; font-weight: 700;
+      padding: 9px 14px; cursor: pointer;
+      white-space: nowrap; transition: filter .15s;
+    }
+    .host-toolbar .ht-btn:hover { filter: brightness(1.1); }
+    .host-toolbar .ht-btn-ghost {
+      background: var(--card); color: var(--muted);
+      border: 1px solid var(--border-md);
+    }
+    .host-toolbar .ht-btn-ghost:hover { color: var(--text); background: var(--card-2); }
+
+    /* ─── PLAYBACK CONTROLS ───────────────────────────────────── */
+    .playback-controls {
+      padding: 12px 14px;
+      display: flex; align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      border-bottom: 1px solid var(--border);
+    }
+    .pb-left { display: flex; align-items: center; gap: 10px; }
+    .ctrl-btn {
+      background: none; border: none; cursor: pointer;
+      color: var(--muted); display: flex; align-items: center; justify-content: center;
+      width: 44px; height: 44px; border-radius: 50%;
+      transition: color .15s, background .15s;
+    }
+    .ctrl-btn:hover:not(:disabled) { color: var(--text); background: var(--card-2); }
+    .ctrl-btn:disabled { opacity: .3; cursor: not-allowed; }
+    .ctrl-btn svg { width: 20px; height: 20px; fill: currentColor; }
+    .play-main {
+      width: 52px; height: 52px;
+      background: var(--green); color: #000;
+      border: none; border-radius: 50%;
+      display: flex; align-items: center; justify-content: center;
+      cursor: pointer; transition: filter .15s, transform .15s;
+      flex-shrink: 0;
+    }
+    .play-main:hover:not(:disabled) { filter: brightness(1.15); transform: scale(1.05); }
+    .play-main:disabled { opacity: .35; cursor: not-allowed; transform: none; }
+    .play-main svg { width: 22px; height: 22px; fill: currentColor; }
+    .pb-right { display: flex; align-items: center; gap: 8px; }
+    .sync-pill {
+      display: inline-flex; align-items: center; gap: 6px;
+      border-radius: var(--r-pill); padding: 6px 12px;
+      font-size: 0.72rem; font-weight: 700;
+      border: 1px solid var(--border); background: var(--card);
+    }
+    .sync-pill .sdot { width:6px; height:6px; border-radius:50%; background:currentColor; }
+    .sync-pill.waiting { color: var(--amber); }
+    .sync-pill.ready   { color: var(--green); }
+
+    /* Sync Now button — instant resync to host's current position/state */
+    .sync-now-btn {
+      display: inline-flex; align-items: center; gap: 5px;
+      border-radius: var(--r-pill); padding: 6px 12px;
+      font-size: 0.72rem; font-weight: 700;
+      border: 1px solid var(--border); background: var(--card);
+      color: var(--text); cursor: pointer;
+      transition: color .15s, background .15s, border-color .15s, transform .1s;
+    }
+    .sync-now-btn:hover:not(:disabled) {
+      color: var(--green); border-color: var(--green-glow); background: var(--green-dim);
+    }
+    .sync-now-btn:active:not(:disabled) { transform: scale(0.96); }
+    .sync-now-btn:disabled { opacity: .35; cursor: not-allowed; }
+    .sync-now-btn svg {
+      width: 13px; height: 13px; fill: currentColor;
+      transition: transform .4s ease;
+    }
+    .sync-now-btn.spinning svg { animation: syncSpin .6s linear; }
+    @keyframes syncSpin { to { transform: rotate(360deg); } }
+
+    /* Host controller (progress + vol) */
+    .host-ctrl {
+      padding: 10px 14px 12px;
+      display: flex; flex-direction: column; gap: 10px;
+      border-bottom: 1px solid var(--border);
+    }
+    .host-ctrl.hidden { display: none; }
+    .host-only-ctrl { display: none; }
+    .host-only-ctrl.host-visible { display: flex; }
+    .cc-progress-row { display: flex; align-items: center; gap: 8px; }
+    .cc-time { font-size: 0.68rem; font-family: monospace; color: var(--muted); min-width: 34px; text-align: center; }
+    .cc-bar-track {
+      flex: 1; height: 4px; background: var(--card-2);
+      border-radius: 999px; position: relative; cursor: pointer;
+      transition: height .15s;
+    }
+    .cc-bar-track:hover { height: 6px; }
+    .cc-bar-fill { height:100%; background:var(--green); border-radius:999px; width:0%; transition:width .3s linear; pointer-events:none; }
+    .cc-bar-thumb {
+      position:absolute; top:50%; left:0; transform:translate(-50%,-50%);
+      width:12px; height:12px; border-radius:50%; background:#fff;
+      pointer-events:none; opacity:0; transition:opacity .15s;
+    }
+    .cc-bar-track:hover .cc-bar-thumb { opacity:1; }
+    .cc-extras { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .cc-vol-group {
+      display: flex; align-items: center; gap: 5px;
+      font-size: 0.7rem; color: var(--muted);
+    }
+    .cc-vol-group label { white-space: nowrap; min-width: 52px; font-weight: 500; }
+    .cc-vol-slider {
+      -webkit-appearance: none; appearance: none;
+      width: 70px; height: 3px; border-radius: 999px;
+      background: var(--card-2); outline: none; cursor: pointer;
+    }
+    .cc-vol-slider::-webkit-slider-thumb {
+      -webkit-appearance: none; width: 12px; height: 12px;
+      border-radius: 50%; background: var(--green); cursor: pointer;
+    }
+    .cc-vol-val { min-width: 24px; font-family: monospace; font-size: 0.68rem; }
+    .cc-seek-btns { display: flex; gap: 4px; }
+    .cc-seek-btn {
+      background: var(--card-2); border: 1px solid var(--border-md);
+      border-radius: var(--r-xs); color: var(--muted);
+      font-size: 0.72rem; font-weight: 600; padding: 5px 10px; cursor: pointer;
+      transition: background .15s, color .15s;
+    }
+    .cc-seek-btn:hover { background: var(--card); color: var(--text); }
+    .cc-seek-btn:disabled { opacity: .3; cursor: not-allowed; }
+
+    /* Guest vol row */
+    .guest-vol-row {
+      display: none; align-items: center; gap: 8px;
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--border);
+      font-size: 0.78rem; color: var(--muted);
+    }
+    .guest-vol-row.visible { display: flex; }
+    .guest-vol-row label { white-space: nowrap; font-weight: 500; }
+    .guest-vol-label {
+      display: flex; align-items: center;
+      font-size: 0.75rem; color: var(--muted); font-weight: 500;
+      background: var(--card); border: 1px solid var(--border);
+      border-radius: var(--r-sm); padding: 3px 8px;
+      gap: 2px; user-select: none;
+    }
+    .guest-vol-label strong { color: var(--text); font-weight: 700; }
+
+    /* Unlock sync btn */
+    .unlock-row {
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--border);
+    }
+    .unlock-row.hidden { display: none; }
+
+    /* ─── COLLAPSIBLE SECTION ─────────────────────────────────── */
+    .collapsible {
+      border-bottom: 1px solid var(--border);
+    }
+    .collapsible-head {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 14px;
+      cursor: pointer; user-select: none;
+      transition: background .12s;
+    }
+    .collapsible-head:active { background: var(--card); }
+    .ch-left { display: flex; align-items: center; gap: 10px; }
+    .ch-title { font-size: 0.9rem; font-weight: 600; }
+    .ch-count {
+      min-width: 20px; height: 20px; padding: 0 6px;
+      border-radius: 999px;
+      background: var(--green-dim); color: var(--green);
+      border: 1px solid rgba(34,197,94,.2);
+      font-size: 0.65rem; font-weight: 700;
+      display: flex; align-items: center; justify-content: center;
+    }
+    .ch-badge-amber {
+      background: rgba(245,158,11,.12); color: var(--amber);
+      border-color: rgba(245,158,11,.25);
+    }
+    .ch-arrow {
+      font-size: 0.7rem; color: var(--muted);
+      transition: transform .25s;
+    }
+    .ch-arrow.open { transform: rotate(180deg); }
+    .collapsible-body {
+      max-height: 0; overflow: hidden;
+      transition: max-height .3s ease;
+    }
+    .collapsible-body.open { max-height: 9999px; }
+    .cb-inner { padding: 0 14px 14px; }
+
+    /* ─── QUEUE PANEL ─────────────────────────────────────────── */
+    .queue-add-row {
+      display: flex; gap: 6px; margin-bottom: 12px;
+    }
+    .queue-add-row input {
+      flex: 1; background: var(--card);
+      border: 1px solid var(--border); border-radius: var(--r-sm);
+      padding: 9px 12px; color: var(--text);
+      font-size: 0.82rem; outline: none;
+    }
+    .queue-add-row input:focus { border-color: var(--border-md); }
+    .queue-add-row input::placeholder { color: var(--dim); }
+    .queue-add-btn {
+      background: var(--green); color: #000;
+      border: none; border-radius: var(--r-sm);
+      font-size: 0.8rem; font-weight: 700;
+      padding: 9px 16px; cursor: pointer; white-space: nowrap;
+      transition: filter .15s;
+    }
+    .queue-add-btn:hover { filter: brightness(1.1); }
+    .queue-add-btn:disabled { opacity: .4; cursor: not-allowed; }
+
+    .queue-entry {
+      display: grid; grid-template-columns: 54px 1fr auto;
+      gap: 10px; align-items: center;
+      padding: 10px 0;
+      border-bottom: 1px solid var(--border);
+    }
+    .queue-entry:last-child { border-bottom: none; }
+    .queue-thumb {
+      width: 54px; height: 32px; border-radius: 4px;
+      background: var(--card-2);
+      border: 1px solid var(--border);
+      display: flex; align-items: center; justify-content: center;
+      flex-shrink: 0; overflow: hidden;
+      position: relative;
+    }
+    .queue-thumb svg { width: 16px; height: 16px; fill: var(--dim); }
+    .queue-now-playing {
+      position: absolute; inset: 0;
+      background: rgba(34,197,94,.15);
+      display: flex; align-items: center; justify-content: center;
+    }
+    .queue-now-playing svg { width: 16px; height: 16px; fill: var(--green); }
+    .queue-meta { min-width: 0; }
+    .queue-title  { font-size: 0.82rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .queue-sub    { font-size: 0.69rem; color: var(--muted); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .queue-actions { display: flex; gap: 4px; flex-shrink: 0; }
+    .icon-btn {
+      width: 32px; height: 32px; border-radius: 50%;
+      border: 1px solid var(--border); background: transparent;
+      color: var(--muted); cursor: pointer; font-size: 0.9rem;
+      display: flex; align-items: center; justify-content: center;
+      transition: all .15s;
+    }
+    .icon-btn:hover:not(:disabled) { background: var(--card-2); color: var(--text); border-color: var(--border-md); }
+    .icon-btn:disabled { opacity: .3; cursor: not-allowed; }
+    .empty-state {
+      padding: 20px 0; text-align: center;
+      color: var(--dim); font-size: 0.78rem; line-height: 1.6;
+    }
+
+    /* ─── YOUTUBE SEARCH ──────────────────────────────────────── */
+    .yt-search-wrap { margin-bottom: 10px; }
+    .yt-search-bar {
+      display: flex; gap: 6px; margin-bottom: 8px;
+    }
+    .yt-search-bar input {
+      flex: 1; background: var(--card);
+      border: 1px solid var(--border); border-radius: var(--r-sm);
+      padding: 9px 12px; color: var(--text); font-size: 0.82rem; outline: none;
+    }
+    .yt-search-bar input:focus { border-color: var(--border-md); }
+    .yt-search-bar input::placeholder { color: var(--dim); }
+    .yt-search-btn {
+      background: #ff4444; color: #fff; border: none;
+      border-radius: var(--r-sm); padding: 9px 14px;
+      font-size: 0.8rem; font-weight: 700; cursor: pointer;
+      white-space: nowrap; transition: filter .15s;
+    }
+    .yt-search-btn:hover { filter: brightness(1.1); }
+    .yt-search-btn:disabled { opacity: .5; cursor: not-allowed; }
+    .yt-results { display: flex; flex-direction: column; }
+    .yt-result-item {
+      display: grid; grid-template-columns: 80px 1fr auto;
+      gap: 8px; align-items: center;
+      padding: 8px 0;
+      border-bottom: 1px solid var(--border);
+      cursor: pointer;
+    }
+    .yt-result-item:last-child { border-bottom: none; }
+    .yt-thumb {
+      width: 80px; height: 45px;
+      border-radius: var(--r-xs); object-fit: cover;
+      background: var(--card-2); display: block;
+    }
+    .yt-thumb-ph {
+      width: 80px; height: 45px;
+      border-radius: var(--r-xs); background: var(--card-2);
+      display: flex; align-items: center; justify-content: center;
+    }
+    .yt-thumb-ph svg { width: 18px; height: 18px; fill: var(--dim); }
+    .yt-meta { min-width: 0; }
+    .yt-title {
+      font-size: 0.78rem; font-weight: 600; line-height: 1.35;
+      overflow: hidden; display: -webkit-box;
+      -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+    }
+    .yt-channel { font-size: 0.67rem; color: var(--muted); margin-top: 2px; }
+    .yt-duration { font-size: 0.67rem; color: var(--dim); font-family: monospace; }
+    .yt-btns { display: flex; flex-direction: column; gap: 3px; flex-shrink: 0; }
+    .yt-btn {
+      border: none; border-radius: var(--r-xs);
+      font-size: 0.7rem; font-weight: 700;
+      padding: 5px 8px; cursor: pointer; white-space: nowrap;
+      transition: filter .15s;
+    }
+    .yt-btn-play  { background: var(--green); color: #000; }
+    .yt-btn-play:hover { filter: brightness(1.1); }
+    .yt-btn-queue { background: var(--card-2); color: var(--muted); border: 1px solid var(--border-md); }
+    .yt-btn-queue:hover { color: var(--text); }
+    .yt-btn:disabled { opacity: .35; cursor: not-allowed; }
+    .yt-loading {
+      display: flex; align-items: center; justify-content: center;
+      gap: 8px; padding: 20px;
+      color: var(--muted); font-size: 0.78rem;
+    }
+    .yt-spinner {
+      width: 16px; height: 16px;
+      border: 2px solid var(--border-md);
+      border-top-color: var(--green);
+      border-radius: 50%; animation: spin .7s linear infinite;
+    }
+    .yt-empty { padding: 16px 0; text-align: center; color: var(--dim); font-size: 0.78rem; line-height: 1.5; }
+    .yt-error { padding: 12px 0; color: var(--danger); font-size: 0.76rem; text-align: center; }
+
+    /* ─── CHAT PANEL ──────────────────────────────────────────── */
+    .chat-feed {
+      display: flex; flex-direction: column; gap: 10px;
+      margin-bottom: 10px;
+    }
+    .chat-message { display: flex; align-items: flex-start; gap: 8px; }
+    .chat-message.self { flex-direction: row-reverse; }
+    .chat-avatar {
+      width: 28px; height: 28px; border-radius: 50%;
+      background: var(--card-2); border: 1px solid var(--border);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 0.65rem; font-weight: 700; flex-shrink: 0;
+      color: var(--green);
+    }
+    .chat-bubble-wrap { min-width: 0; max-width: 78%; }
+    .chat-meta { font-size: 0.65rem; color: var(--dim); margin-bottom: 3px; }
+    .chat-message.self .chat-meta { text-align: right; }
+    .chat-bubble {
+      background: var(--card-2); border: 1px solid var(--border);
+      border-radius: 12px; padding: 8px 10px;
+      font-size: 0.82rem; line-height: 1.5; word-break: break-word;
+    }
+    .chat-message.self .chat-bubble {
+      background: var(--green-dim);
+      border-color: rgba(34,197,94,.15);
+    }
+    .chat-form {
+      display: grid; grid-template-columns: 1fr auto; gap: 6px;
+    }
+    .chat-form input {
+      background: var(--card);
+      border: 1px solid var(--border); border-radius: var(--r-pill);
+      padding: 10px 14px; color: var(--text); font-size: 0.82rem; outline: none;
+    }
+    .chat-form input:focus { border-color: var(--border-md); }
+    .chat-form input::placeholder { color: var(--dim); }
+    .chat-send-btn {
+      width: 40px; height: 40px; border-radius: 50%;
+      background: var(--green); color: #000;
+      border: none; cursor: pointer;
+      display: flex; align-items: center; justify-content: center;
+      transition: filter .15s;
+    }
+    .chat-send-btn:hover { filter: brightness(1.1); }
+    .chat-send-btn:disabled { opacity: .4; cursor: not-allowed; }
+    .chat-send-btn svg { width: 16px; height: 16px; fill: currentColor; }
+
+    /* ─── DRAWER OVERLAY ──────────────────────────────────────── */
+    .drawer-overlay {
+      position: fixed; inset: 0; z-index: 80;
+      background: rgba(0,0,0,.7);
+      opacity: 0; pointer-events: none;
+      transition: opacity .25s;
+    }
+    .drawer-overlay.open { opacity: 1; pointer-events: auto; }
+    .drawer {
+      position: fixed; top: 0; left: 0; bottom: 0; z-index: 90;
+      width: min(300px, 88vw);
+      background: var(--surface);
+      border-right: 1px solid var(--border);
+      display: flex; flex-direction: column;
+      transform: translateX(-100%);
+      transition: transform .28s cubic-bezier(.22,1,.36,1);
+      overflow-y: auto;
+    }
+    .drawer.open { transform: none; }
+
+    /* Drawer header */
+    .drawer-header {
+      display: flex; align-items: center; gap: 10px;
+      padding: 16px 14px;
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+    .drawer-avatar {
+      width: 40px; height: 40px; border-radius: 50%;
+      background: var(--green-dim);
+      border: 1px solid rgba(34,197,94,.25);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 0.9rem; font-weight: 700; color: var(--green);
+      flex-shrink: 0;
+    }
+    .drawer-user-info { flex: 1; min-width: 0; }
+    .drawer-user-name { font-size: 0.88rem; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .drawer-user-role { font-size: 0.72rem; color: var(--muted); margin-top: 1px; }
+    .drawer-close {
+      background: none; border: none; cursor: pointer;
+      color: var(--muted); font-size: 1.2rem;
+      width: 32px; height: 32px;
+      display: flex; align-items: center; justify-content: center;
+      border-radius: 50%; transition: background .15s;
+    }
+    .drawer-close:hover { background: var(--card-2); }
+
+    /* Drawer sections */
+    .drawer-section { padding: 8px 0; border-bottom: 1px solid var(--border); }
+    .drawer-section:last-child { border-bottom: none; }
+    .drawer-section-title {
+      font-size: 0.62rem; font-weight: 700;
+      text-transform: uppercase; letter-spacing: .1em;
+      color: var(--dim); padding: 6px 14px 4px;
+    }
+    .drawer-item {
+      display: flex; align-items: center; gap: 10px;
+      padding: 12px 14px;
+      font-size: 0.85rem; font-weight: 500; color: var(--muted);
+      cursor: pointer; transition: background .12s, color .12s;
+      border: none; background: none; width: 100%; text-align: left;
+    }
+    .drawer-item:hover { background: var(--card); color: var(--text); }
+    .drawer-item svg { width: 18px; height: 18px; fill: currentColor; flex-shrink: 0; }
+    .drawer-item-badge {
+      margin-left: auto;
+      min-width: 18px; height: 18px; padding: 0 5px;
+      border-radius: 999px; background: var(--amber); color: #000;
+      font-size: 0.62rem; font-weight: 700;
+      display: flex; align-items: center; justify-content: center;
+    }
+    .drawer-item.danger { color: var(--danger); }
+    .drawer-item.danger:hover { background: rgba(239,68,68,.08); }
+
+    /* Drawer sub-panels (inline content) */
+    .drawer-sub {
+      padding: 0 14px 12px;
+      display: flex; flex-direction: column; gap: 8px;
+    }
+    .drawer-sub.hidden { display: none; }
+    .d-input {
+      width: 100%; background: var(--card);
+      border: 1px solid var(--border); border-radius: var(--r-sm);
+      padding: 9px 12px; color: var(--text); font-size: 0.82rem; outline: none;
+    }
+    .d-input:focus { border-color: var(--border-md); }
+    .d-input::placeholder { color: var(--dim); }
+    .d-input option { background: var(--card); color: var(--text); }
+    .d-btn {
+      width: 100%; border: none; border-radius: var(--r-pill);
+      padding: 11px 16px; font-size: 0.82rem; font-weight: 700;
+      cursor: pointer; transition: filter .15s, background .15s;
+    }
+    .d-btn:disabled { opacity: .35; cursor: not-allowed; }
+    .d-btn-green  { background: var(--green); color: #000; }
+    .d-btn-green:hover:not(:disabled) { filter: brightness(1.1); }
+    .d-btn-ghost  { background: transparent; color: var(--muted); border: 1px solid var(--border-md); }
+    .d-btn-ghost:hover:not(:disabled) { background: var(--card-2); color: var(--text); }
+    .d-btn-danger { background: transparent; color: var(--danger); border: 1px solid rgba(239,68,68,.25); }
+    .d-btn-danger:hover:not(:disabled) { background: rgba(239,68,68,.1); }
+    .mode-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+    .mode-tab {
+      background: transparent; border: 1px solid var(--border);
+      border-radius: var(--r-sm); padding: 9px 10px;
+      color: var(--muted); font-size: 0.78rem; font-weight: 600;
+      cursor: pointer; text-align: left;
+      display: flex; flex-direction: column; gap: 2px;
+      transition: all .15s;
+    }
+    .mode-tab:hover { background: var(--card-2); color: var(--text); }
+    .mode-tab.active { background: var(--green-dim); border-color: rgba(34,197,94,.3); color: var(--text); }
+    .mode-tab .tab-label { font-size: 0.82rem; font-weight: 700; }
+    .mode-tab .tab-sub   { font-size: 0.67rem; color: var(--dim); }
+    .mode-tab.active .tab-sub { color: var(--green); opacity: .8; }
+    .perm-row {
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 10px;
+    }
+    .perm-row-label { font-size: 0.78rem; font-weight: 500; color: var(--muted); }
+    .toggle-track {
+      position: relative; flex-shrink: 0;
+      width: 36px; height: 20px; border-radius: 999px;
+      background: var(--card-2); border: 1px solid var(--border-md);
+      cursor: pointer; transition: all .2s;
+    }
+    .toggle-track input { opacity: 0; width: 0; height: 0; position: absolute; }
+    .toggle-thumb {
+      position: absolute; top: 3px; left: 3px;
+      width: 12px; height: 12px; border-radius: 50%;
+      background: var(--dim); transition: transform .2s, background .2s;
+      pointer-events: none;
+    }
+    .toggle-track:has(input:checked) { background: var(--green-dim); border-color: rgba(34,197,94,.4); }
+    .toggle-track:has(input:checked) .toggle-thumb { transform: translateX(16px); background: var(--green); }
+    .info-grid { display: flex; flex-direction: column; gap: 4px; }
+    .info-row {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 6px 8px; background: var(--card);
+      border: 1px solid var(--border); border-radius: var(--r-xs);
+    }
+    .info-label { font-size: 0.67rem; font-weight: 600; color: var(--dim); text-transform: uppercase; letter-spacing: .08em; }
+    .info-value { font-size: 0.76rem; font-weight: 600; }
+    .pending-notice {
+      padding: 9px 12px; background: rgba(245,158,11,.06);
+      border: 1px solid rgba(245,158,11,.25); border-radius: var(--r-sm);
+      font-size: 0.78rem; color: var(--amber); text-align: center; line-height: 1.5;
+    }
+    .sync-option {
+      display: flex; align-items: flex-start; gap: 10px;
+      padding: 10px 12px; border-radius: var(--r-sm);
+      background: var(--card); border: 1px solid var(--border);
+      cursor: pointer; transition: border-color .15s;
+    }
+    .sync-option.active { border-color: rgba(34,197,94,.35); background: var(--green-dim); }
+    .sync-option-radio {
+      width: 16px; height: 16px; border-radius: 50%;
+      border: 2px solid var(--dim); flex-shrink: 0; margin-top: 2px;
+      transition: border-color .15s; position: relative;
+    }
+    .sync-option.active .sync-option-radio { border-color: var(--green); }
+    .sync-option.active .sync-option-radio::after {
+      content: ''; position: absolute; top: 50%; left: 50%;
+      width: 6px; height: 6px; border-radius: 50%;
+      background: var(--green); transform: translate(-50%,-50%);
+    }
+    .sync-option-text .so-title { font-size: 0.8rem; font-weight: 600; }
+    .sync-option-text .so-sub   { font-size: 0.68rem; color: var(--muted); margin-top: 1px; }
+
+    /* Song requests (guest add row) */
+    .song-request-row {
+      display: flex; gap: 6px; margin-bottom: 12px;
+    }
+    .song-request-row input {
+      flex: 1; background: var(--card);
+      border: 1px solid var(--border); border-radius: var(--r-sm);
+      padding: 9px 12px; color: var(--text);
+      font-size: 0.82rem; outline: none;
+    }
+    .song-request-row input:focus { border-color: var(--border-md); }
+    .song-request-row input::placeholder { color: var(--dim); }
+    .song-request-btn {
+      background: var(--green); color: #000;
+      border: none; border-radius: var(--r-sm);
+      font-size: 0.8rem; font-weight: 700;
+      padding: 9px 16px; cursor: pointer; white-space: nowrap;
+      transition: filter .15s;
+    }
+    .song-request-btn:hover { filter: brightness(1.1); }
+    .song-request-btn:disabled { opacity: .4; cursor: not-allowed; }
+
+    /* Invite share buttons */
+    .d-btn-whatsapp {
+      background: rgba(34,197,94,.12); color: var(--green);
+      border: 1px solid rgba(34,197,94,.3);
+    }
+    .d-btn-whatsapp:hover:not(:disabled) { background: rgba(34,197,94,.2); }
+    .d-btn-whatsapp svg, .d-btn-qr svg { width: 16px; height: 16px; fill: currentColor; margin-right: 4px; vertical-align: -3px; }
+    .d-btn-qr { display:flex; align-items:center; justify-content:center; }
+    .d-btn-whatsapp { display:flex; align-items:center; justify-content:center; }
+
+    /* QR Code modal */
+    .qr-modal-overlay {
+      position: fixed; inset: 0; z-index: 110;
+      background: rgba(0,0,0,.7);
+      display: flex; align-items: center; justify-content: center;
+      padding: 20px;
+      opacity: 0; pointer-events: none;
+      transition: opacity .22s;
+    }
+    .qr-modal-overlay.open { opacity: 1; pointer-events: auto; }
+    .qr-modal {
+      background: var(--surface);
+      border: 1px solid var(--border-md);
+      border-radius: var(--r-lg);
+      padding: 20px;
+      width: min(320px, 100%);
+      display: flex; flex-direction: column; align-items: center; gap: 12px;
+      box-shadow: 0 12px 48px rgba(0,0,0,.5);
+    }
+    .qr-modal-header {
+      display: flex; align-items: center; justify-content: space-between;
+      width: 100%;
+    }
+    .qr-modal-title { font-family:'Syne',sans-serif; font-size: 1rem; font-weight: 800; }
+    .qr-modal-close {
+      background: none; border: none; cursor: pointer;
+      color: var(--muted); font-size: 1.2rem;
+      width: 32px; height: 32px;
+      display: flex; align-items: center; justify-content: center;
+      border-radius: 50%; transition: background .15s;
+    }
+    .qr-modal-close:hover { background: var(--card-2); color: var(--text); }
+    .qr-code-box {
+      background: #fff; border-radius: var(--r-md);
+      padding: 12px; display: flex; align-items: center; justify-content: center;
+      width: 100%; max-width: 240px;
+    }
+    .qr-code-box svg { width: 100%; height: auto; display: block; }
+    .qr-modal-room {
+      font-size: 0.78rem; color: var(--muted); text-align: center;
+    }
+    .qr-modal-room strong { color: var(--text); font-weight: 700; letter-spacing: .03em; }
+
+    /* Join requests in drawer */
+    .req-entry {
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 8px; padding: 7px 0;
+      border-bottom: 1px solid var(--border);
+    }
+    .req-entry:last-child { border-bottom: none; }
+    .req-name { font-size: 0.8rem; font-weight: 600; }
+    .req-btns { display: flex; gap: 4px; flex-shrink: 0; }
+    .req-btn {
+      border: none; border-radius: var(--r-xs); padding: 4px 10px;
+      font-size: 0.72rem; font-weight: 700; cursor: pointer; transition: filter .15s;
+    }
+    .req-btn-allow { background: var(--green-dim); color: var(--green); }
+    .req-btn-allow:hover { filter: brightness(1.2); }
+    .req-btn-deny  { background: rgba(239,68,68,.1); color: var(--danger); }
+    .req-btn-deny:hover  { filter: brightness(1.2); }
+    .firebase-dot {
+      width: 6px; height: 6px; border-radius: 50%;
+      background: var(--green); box-shadow: 0 0 6px var(--green);
+      animation: pulse 2.4s ease-in-out infinite;
+      flex-shrink: 0;
+    }
+
+    /* ─── BOTTOM BAR ──────────────────────────────────────────── */
+    .bottom-bar {
+      position: fixed; left: 0; right: 0; bottom: 0;
+      z-index: 50;
+      height: var(--bottom-h);
+      padding-bottom: var(--safe-bottom);
+      background: var(--surface);
+      border-top: 1px solid var(--border);
+      display: flex; align-items: center;
+      padding-left: 14px; padding-right: 14px;
+      gap: 10px;
+    }
+    .bb-left { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; }
+    .bb-art {
+      width: 42px; height: 42px; border-radius: var(--r-sm);
+      background: var(--card); border: 1px solid var(--border);
+      display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+    }
+    .bb-art svg { width: 18px; height: 18px; fill: var(--dim); }
+    .bb-track { min-width: 0; }
+    .bb-title { font-size: 0.8rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .bb-sub   { font-size: 0.68rem; color: var(--muted); margin-top: 1px; }
+    .bb-center { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+    .bb-ctrl {
+      width: 38px; height: 38px; border-radius: 50%;
+      background: none; border: none; cursor: pointer;
+      color: var(--muted);
+      display: flex; align-items: center; justify-content: center;
+      transition: color .15s;
+    }
+    .bb-ctrl:hover:not(:disabled) { color: var(--text); }
+    .bb-ctrl:disabled { opacity: .3; cursor: not-allowed; }
+    .bb-ctrl svg { width: 18px; height: 18px; fill: currentColor; }
+    .bb-play {
+      width: 44px; height: 44px; background: var(--green); color: #000;
+      border-radius: 50%; border: none; cursor: pointer;
+      display: flex; align-items: center; justify-content: center;
+      transition: filter .15s, transform .15s;
+    }
+    .bb-play:hover:not(:disabled) { filter: brightness(1.15); transform: scale(1.05); }
+    .bb-play:disabled { opacity: .35; cursor: not-allowed; transform: none; }
+    .bb-play svg { width: 18px; height: 18px; fill: currentColor; }
+    .bb-right { flex-shrink: 0; }
+    .bb-sync { display: flex; align-items: center; gap: 5px; font-size: 0.68rem; font-weight: 600; }
+    .bb-sync .sdot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+    .bb-sync.waiting { color: var(--amber); }
+    .bb-sync.ready   { color: var(--green); }
+
+    /* ─── TOASTS ──────────────────────────────────────────────── */
+    #toast-container {
+      position: fixed; right: 12px;
+      bottom: calc(var(--bottom-h) + var(--safe-bottom) + 8px);
+      display: grid; gap: 5px; z-index: 999;
+    }
+    .toast {
+      min-width: 180px; max-width: 260px;
+      padding: 9px 13px; border-radius: var(--r-md);
+      background: var(--card-2); border: 1px solid var(--border-md);
+      font-size: 0.78rem; font-weight: 500;
+      box-shadow: 0 4px 24px rgba(0,0,0,.5);
+      animation: toastIn .22s ease;
+    }
+    .toast.success { border-color: rgba(34,197,94,.3); color: var(--green); }
+    .toast.error   { border-color: rgba(239,68,68,.3); color: var(--danger); }
+    .toast.info    { color: var(--muted); }
+
+    /* ─── UTILITY ─────────────────────────────────────────────── */
+    .hidden { display: none !important; }
+    ::-webkit-scrollbar { width: 3px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: var(--dim); border-radius: 99px; }
+
+    /* ─── DESKTOP ≥768px ──────────────────────────────────────── */
+    @media (min-width: 768px) {
+      :root { --header-h: 60px; --bottom-h: 76px; }
+      .drawer-overlay { display: none !important; }
+      .drawer {
+        position: static;
+        transform: none !important;
+        width: 280px;
+        border-right: 1px solid var(--border);
+        flex-shrink: 0;
+      }
+      #app {
+        flex-direction: row;
+        overflow: hidden;
+        height: 100dvh; height: 100vh;
+      }
+      .drawer { height: 100dvh; height: 100vh; }
+      .app-main {
+        flex: 1; display: flex; flex-direction: column;
+        min-width: 0; height: 100dvh; height: 100vh;
+        overflow: hidden;
+      }
+      .header-menu-btn { display: none; }
+      .header-title { text-align: left; }
+      .scroll-body { overflow-y: auto; }
+    }
+    .creator-credit{
+    text-align:center;
+    padding:8px 0 12px;
+    font-size:11px;
+    color:rgba(255,255,255,.45);
+    font-weight:500;
+    letter-spacing:.3px;
+}
+
+.creator-credit span{
+    color:var(--green);
+    font-weight:700;
+}
+
+.creator-credit:hover{
+    color:rgba(255,255,255,.65);
+    transition:.3s;
+}
+  </style>
+</head>
+<body>
+<div id="toast-container"></div>
+
+<!-- ═══ DRAWER OVERLAY ═══════════════════════════════════════════ -->
+<div class="drawer-overlay" id="drawerOverlay"></div>
+
+<div id="app">
+
+  <!-- ═══ DRAWER / SIDEBAR ══════════════════════════════════════ -->
+  <nav class="drawer" id="drawer" role="dialog" aria-label="Side menu">
+
+    <!-- Drawer header: user identity -->
+    <div class="drawer-header">
+      <div class="drawer-avatar" id="drawerAvatar">G</div>
+      <div class="drawer-user-info">
+        <div class="drawer-user-name" id="drawerUserName">Guest</div>
+        <div class="drawer-user-role" id="drawerUserRole">Not connected</div>
+      </div>
+      <button class="drawer-close" id="drawerClose" aria-label="Close menu">×</button>
+    </div>
+
+    <!-- Room Setup -->
+    <div class="drawer-section">
+      <div class="drawer-section-title">Room Setup</div>
+      <div class="drawer-sub">
+        <div class="mode-tabs">
+          <button class="mode-tab active" id="hostMode" type="button">
+            <span class="tab-label">Create Room</span>
+            <span class="tab-sub">Become host</span>
+          </button>
+          <button class="mode-tab" id="guestMode" type="button">
+            <span class="tab-label">Join Room</span>
+            <span class="tab-sub">Watch synced</span>
+          </button>
+        </div>
+
+        <!-- Host actions -->
+        <div id="hostActions">
+          <div style="display:flex;flex-direction:column;gap:7px">
+            <input class="d-input" id="hostNameInput" type="text" maxlength="24" placeholder="Your host name" />
+            <label class="perm-row">
+              <span class="perm-row-label">Require join approval</span>
+              <span class="toggle-track">
+                <input type="checkbox" id="requirePermissionToggle" />
+                <span class="toggle-thumb"></span>
+              </span>
+            </label>
+            <button class="d-btn d-btn-green" id="createRoomButton" type="button">Create New Room</button>
+          </div>
+        </div>
+
+        <!-- Guest actions -->
+        <div class="hidden" id="guestActions">
+          <div style="display:flex;flex-direction:column;gap:7px">
+            <input class="d-input" id="guestNameInput" type="text" maxlength="24" placeholder="Your guest name" />
+            <input class="d-input" id="joinRoomInput" type="text" maxlength="16" placeholder="Room ID e.g. WAVE-4291" />
+            <button class="d-btn d-btn-green" id="joinRoomButton" type="button">Join Room</button>
+            <div class="pending-notice hidden" id="pendingNotice">⏳ Waiting for host approval…</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Join Requests (host only) -->
+    <div class="drawer-section hidden" id="joinRequestsPanel">
+      <div class="drawer-section-title">
+        Join Requests <span style="background:var(--amber);color:#000;border-radius:999px;font-size:.62rem;font-weight:700;padding:1px 6px;margin-left:4px" id="reqBadge">0</span>
+      </div>
+      <div class="drawer-sub">
+        <div id="joinRequestList"></div>
+      </div>
+    </div>
+
+    <!-- Song Requests (host only) -->
+    <div class="drawer-section hidden" id="songRequestsPanel">
+      <div class="drawer-section-title">
+        Song Requests <span style="background:var(--amber);color:#000;border-radius:999px;font-size:.62rem;font-weight:700;padding:1px 6px;margin-left:4px" id="songReqBadge">0</span>
+      </div>
+      <div class="drawer-sub">
+        <div id="songRequestList"></div>
+      </div>
+    </div>
+
+    <!-- Room Info -->
+    <div class="drawer-section">
+      <button class="drawer-item" id="drawerRoomInfoBtn">
+        <svg viewBox="0 0 24 24"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-6h2v6zm0-8h-2V7h2v2z"/></svg>
+        Room Info
+      </button>
+      <div class="drawer-sub hidden" id="drawerRoomInfo">
+        <div class="info-grid">
+          <div class="info-row"><span class="info-label">Room</span><span class="info-value" id="roomIdLabel">—</span></div>
+          <div class="info-row"><span class="info-label">Role</span><span class="info-value" id="roleLabel">Waiting</span></div>
+          <div class="info-row"><span class="info-label">Viewers</span><span class="info-value" id="viewerCount">0</span></div>
+          <div class="info-row"><span class="info-label">You</span><span class="info-value" id="userNameLabel">Guest</span></div>
+        </div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap">
+          <button class="d-btn d-btn-ghost hidden" id="copyRoomButton" type="button" style="flex:1">Copy Invite</button>
+          <button class="d-btn d-btn-danger hidden" id="leaveRoomButton" type="button" style="flex:1">Leave</button>
+        </div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap">
+          <button class="d-btn d-btn-ghost d-btn-whatsapp hidden" id="whatsappShareButton" type="button" style="flex:1">
+            <svg viewBox="0 0 24 24"><path d="M17.6 6.32A8.86 8.86 0 0 0 12.05 4a8.94 8.94 0 0 0-7.74 13.4L3 21l3.7-1.27a8.93 8.93 0 0 0 4.25 1.08h.01c4.93 0 9.04-4.02 9.04-8.96 0-2.39-1-4.65-2.4-6.53zm-5.55 13.8h-.01a7.4 7.4 0 0 1-3.78-1.04l-.27-.16-2.8.95.94-2.73-.18-.28a7.43 7.43 0 0 1-1.14-3.96 7.45 7.45 0 0 1 12.71-5.27 7.34 7.34 0 0 1 2.18 5.27c0 4.12-3.36 7.22-7.65 7.22zm4.08-5.4c-.22-.11-1.32-.65-1.53-.73-.2-.07-.35-.11-.5.11-.15.22-.57.73-.7.88-.13.15-.26.16-.48.05-.22-.11-.93-.34-1.77-1.09-.65-.58-1.09-1.3-1.22-1.52-.13-.22-.01-.34.1-.45.11-.11.25-.28.37-.42.12-.14.16-.24.24-.4.08-.16.04-.3-.02-.41-.06-.11-.5-1.2-.69-1.65-.18-.43-.37-.37-.5-.38-.13-.01-.28-.01-.43-.01-.15 0-.39.05-.6.3-.21.25-.8.78-.8 1.9 0 1.12.81 2.2.93 2.35.11.15 1.55 2.36 3.76 3.21 1.83.71 2.2.57 2.6.53.4-.04 1.32-.54 1.5-1.06.18-.52.18-.96.13-1.06-.05-.1-.2-.16-.42-.27z"/></svg>
+            Share on WhatsApp
+          </button>
+          <button class="d-btn d-btn-ghost d-btn-qr hidden" id="showQrButton" type="button" style="flex:1">
+            <svg viewBox="0 0 24 24"><path d="M3 11h8V3H3v8zm2-6h4v4H5V5zM3 21h8v-8H3v8zm2-6h4v4H5v-4zM13 3v8h8V3h-8zm6 6h-4V5h4v4zM19 19h2v2h-2zM13 13h2v2h-2zM15 15h2v2h-2zM13 17h2v2h-2zM17 13h2v2h-2zM15 19h2v2h-2zM17 17h2v2h-2zM19 15h2v2h-2z"/></svg>
+            Show QR Code
+          </button>
+        </div>
+        <button class="d-btn d-btn-ghost hidden" id="unlockSyncButton" type="button">Enable Guest Sync</button>
+      </div>
+    </div>
+
+    <!-- Sync Settings -->
+    <div class="drawer-section">
+      <button class="drawer-item" id="drawerSyncBtn">
+        <svg viewBox="0 0 24 24"><path d="M12 4V1L8 5l4 4V6c3.31 0 6 2.69 6 6 0 1.01-.25 1.97-.7 2.8l1.46 1.46C19.54 15.03 20 13.57 20 12c0-4.42-3.58-8-8-8zm0 14c-3.31 0-6-2.69-6-6 0-1.01.25-1.97.7-2.8L5.24 7.74C4.46 8.97 4 10.43 4 12c0 4.42 3.58 8 8 8v3l4-4-4-4v3z"/></svg>
+        Sync Settings
+      </button>
+      <div class="drawer-sub hidden" id="drawerSyncSettings">
+        <div style="display:flex;flex-direction:column;gap:6px">
+          <div class="sync-option active" data-preset="smooth">
+            <div class="sync-option-radio"></div>
+            <div class="sync-option-text"><div class="so-title">Smooth</div><div class="so-sub">Best for weaker networks</div></div>
+          </div>
+          <div class="sync-option" data-preset="balanced">
+            <div class="sync-option-radio"></div>
+            <div class="sync-option-text"><div class="so-title">Balanced</div><div class="so-sub">Balanced sync and stability</div></div>
+          </div>
+          <div class="sync-option" data-preset="tight">
+            <div class="sync-option-radio"></div>
+            <div class="sync-option-text"><div class="so-title">Tight</div><div class="so-sub">Better sync on fast Wi-Fi</div></div>
+          </div>
+          <div class="sync-option" data-preset="ultra">
+            <div class="sync-option-radio"></div>
+            <div class="sync-option-text"><div class="so-title">Ultra Tight</div><div class="so-sub">Most aggressive sync</div></div>
+          </div>
+        </div>
+        <!-- Hidden select for JS compatibility -->
+        <select class="hidden" id="syncPresetSelect">
+          <option value="smooth">Smooth</option>
+          <option value="balanced" selected>Balanced</option>
+          <option value="tight">Tight</option>
+          <option value="ultra">Ultra Tight</option>
+        </select>
+        <div class="hidden" id="syncPresetLabel"></div>
+        <div class="hidden" id="syncPresetNote"></div>
+        <!-- Sync playback + volume toggles -->
+        <div style="display:flex;flex-direction:column;gap:8px;margin-top:4px">
+          <label class="perm-row">
+            <div>
+              <div style="font-size:.8rem;font-weight:600;color:var(--text)">Require Permission</div>
+              <div style="font-size:.68rem;color:var(--muted)">Approve join requests</div>
+            </div>
+            <span class="toggle-track">
+              <input type="checkbox" checked />
+              <span class="toggle-thumb"></span>
+            </span>
+          </label>
+          <div style="font-size:.68rem;color:var(--green);margin-top:2px">● Changes apply in real-time</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Volume & Quality -->
+    <div class="drawer-section">
+      <button class="drawer-item" id="drawerVolBtn">
+        <svg viewBox="0 0 24 24"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02z"/></svg>
+        Volume &amp; Quality
+      </button>
+      <div class="drawer-sub hidden" id="drawerVolControl">
+        <div style="display:flex;flex-direction:column;gap:12px">
+
+          <!-- Host own volume -->
+          <div class="cc-vol-group host-only-ctrl" id="hostVolRow">
+            <label style="min-width:80px">🔊 My Volume</label>
+            <input type="range" class="cc-vol-slider" id="hostVolSlider" min="0" max="100" value="100" style="width:100px" />
+            <span class="cc-vol-val" id="hostVolVal">100</span>
+          </div>
+
+          <!-- Per-guest volume rows -->
+          <div class="host-only-ctrl" id="guestVolumeSection" style="flex-direction:column;gap:6px">
+            <div style="font-size:.7rem;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.04em">Guest Volumes</div>
+            <div id="guestVolumeRows" style="display:flex;flex-direction:column;gap:8px">
+              <div style="font-size:.72rem;color:var(--muted)">No guests connected yet.</div>
+            </div>
+          </div>
+
+          <!-- Quality -->
+          <div class="cc-vol-group">
+            <label style="min-width:80px">🎞 Quality</label>
+            <select class="d-input" id="qualitySelect" style="flex:1;padding:4px 8px">
+              <option value="auto">Auto</option>
+              <option value="hd1080">1080p</option>
+              <option value="hd720">720p</option>
+              <option value="large">480p</option>
+              <option value="medium">360p</option>
+              <option value="small">240p</option>
+            </select>
+          </div>
+
+        </div>
+      </div>
+    </div>
+
+    <!-- App footer in drawer -->
+    <div style="margin-top:auto;padding:14px;border-top:1px solid var(--border);display:flex;align-items:center;gap:8px">
+      <div style="font-family:'Syne',sans-serif;font-size:.9rem;font-weight:800;letter-spacing:-.02em">
+        <span style="color:var(--green)">Sync</span>Wave
+      </div>
+      <div class="firebase-dot" style="margin-left:4px"></div>
+      <span style="font-size:.68rem;color:var(--green)">Live</span>
+      <span style="font-size:.68rem;color:var(--dim);margin-left:auto">v1.0.0</span>
+    </div>
+    <div class="creator-credit">
+   Made with ❤️ by <span>Ahsan Raza</span>
+</div>
+  </nav>
+
+  <!-- ═══ MAIN APP ═══════════════════════════════════════════════ -->
+  <div class="app-main">
+
+    <!-- Header -->
+    <header class="header">
+      <button class="header-menu-btn" id="menuBtn" aria-label="Open menu">
+        <svg viewBox="0 0 24 24"><path d="M3 18h18v-2H3v2zm0-5h18v-2H3v2zm0-7v2h18V6H3z"/></svg>
+      </button>
+      <div class="header-title"><span>Sync</span>Wave</div>
+      <div class="header-right">
+        <div class="viewer-chip" id="viewerChip">
+          <svg viewBox="0 0 24 24"><path d="M16 11c1.66 0 2.99-1.34 2.99-3S17.66 5 16 5c-1.66 0-3 1.34-3 3s1.34 3 3 3zm-8 0c1.66 0 2.99-1.34 2.99-3S9.66 5 8 5C6.34 5 5 6.34 5 8s1.34 3 3 3zm0 2c-2.33 0-7 1.17-7 3.5V19h14v-2.5c0-2.33-4.67-3.5-7-3.5zm8 0c-.29 0-.62.02-.97.05 1.16.84 1.97 1.97 1.97 3.45V19h6v-2.5c0-2.33-4.67-3.5-7-3.5z"/></svg>
+          <span id="headerViewerCount">0</span>
+        </div>
+        <div class="role-badge hidden" id="roleBadge">Host</div>
+      </div>
+    </header>
+
+    <!-- Room bar (shown when connected) -->
+    <div class="room-bar hidden" id="roomBar">
+      <span style="color:var(--muted);font-size:.78rem">Room:</span>
+      <span class="room-bar-id" id="roomBarId">—</span>
+      <button class="room-bar-copy" id="roomBarCopy" title="Copy invite link">⎘</button>
+      <div style="margin-left:auto;display:flex;align-items:center;gap:6px">
+        <div class="firebase-dot"></div>
+        <span style="font-size:.72rem;color:var(--green);font-weight:600" id="activeUserChip">Synced</span>
+      </div>
+    </div>
+
+    <!-- Scrollable content -->
+    <div class="scroll-body" id="scrollBody">
+
+      <!-- Video -->
+      <div class="video-section">
+        <div class="video-wrap" id="videoWrap">
+          <div id="player"></div>
+          <div id="playerBlocker"></div>
+          <div id="overlay">
+            <div class="overlay-icon">
+              <svg viewBox="0 0 24 24"><path d="M12 3C8.55 3 5.22 4.47 2.87 7L4.29 8.42C6.27 6.15 9.05 5 12 5c2.95 0 5.73 1.15 7.71 3.42L21.13 7C18.78 4.47 15.45 3 12 3zm0 4c-2.36 0-4.5.87-6.13 2.28L7.29 10.7C8.54 9.64 10.2 9 12 9s3.46.64 4.71 1.7l1.42-1.42C16.5 7.87 14.36 7 12 7zm0 4c-1.15 0-2.19.43-2.98 1.13L10.44 13.5C10.9 13.19 11.43 13 12 13s1.1.19 1.56.5l1.42-1.37C14.19 11.43 13.15 11 12 11zm0 4a2 2 0 1 0 0 4 2 2 0 0 0 0-4z"/></svg>
+            </div>
+            <h3 id="overlayTitle">Ready when you are</h3>
+            <p id="overlayText">Create or join a room to start watching together.</p>
+            <a class="d-btn d-btn-green sp-btn-link hidden" id="overlayAction" href="#" target="_blank" rel="noopener noreferrer">Open on YouTube</a>
+          </div>
+        </div>
+      </div>
+
+      <!-- Now Playing -->
+      <div class="now-playing-row">
+        <div class="np-badge"><span class="dot"></span>Now Playing</div>
+        <div class="np-title" id="videoTitle">No video loaded yet</div>
+        <div class="np-sub" id="controlHelp">Create or join a room to start watching.</div>
+        <!-- Host URL toolbar -->
+        <div class="host-toolbar hidden" id="hostToolbar">
+          <input class="ht-input" id="videoUrlInput" type="text" placeholder="Paste YouTube URL or video ID…" />
+          <button class="ht-btn ht-btn-ghost" id="queueVideoButton" type="button">Queue</button>
+          <button class="ht-btn" id="loadVideoButton" type="button">Play Now</button>
+        </div>
+      </div>
+
+      <!-- Playback Controls -->
+      <div class="playback-controls">
+        <div class="pb-left">
+          <button class="ctrl-btn" id="prevButton" disabled title="Previous">
+            <svg viewBox="0 0 24 24"><path d="M6 6h2v12H6zm3.5 6 8.5 6V6z"/></svg>
+          </button>
+          <button class="play-main" id="playPauseButton" disabled>
+            <svg id="playIcon" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+          </button>
+          <button class="ctrl-btn" id="nextButton" disabled title="Next">
+            <svg viewBox="0 0 24 24"><path d="M6 18l8.5-6L6 6v12zm2.5-6 8.5 6V6z"/></svg>
+          </button>
+        </div>
+        <div class="pb-right">
+          <button class="sync-now-btn" id="syncNowButton" type="button" title="Instantly sync to host's current position">
+            <svg viewBox="0 0 24 24"><path d="M17.65 6.35A7.96 7.96 0 0 0 12 4a8 8 0 0 0-8 8h2a6 6 0 0 1 6-6c1.66 0 3.14.67 4.22 1.78L13 11h7V4l-2.35 2.35zM6.35 17.65A7.96 7.96 0 0 0 12 20a8 8 0 0 0 8-8h-2a6 6 0 0 1-6 6 5.97 5.97 0 0 1-4.22-1.78L11 13H4v7l2.35-2.35z"/></svg>
+            <span>Sync</span>
+          </button>
+          <div class="sync-pill waiting" id="syncStatus"><span class="sdot"></span><span>Waiting</span></div>
+        </div>
+      </div>
+
+      <!-- Host progress + seek controls -->
+      <div class="host-ctrl hidden" id="customController">
+        <div class="cc-progress-row">
+          <span class="cc-time" id="ccCurrentTime">0:00</span>
+          <div class="cc-bar-track" id="ccBarTrack">
+            <div class="cc-bar-fill" id="ccBarFill"></div>
+            <div class="cc-bar-thumb" id="ccBarThumb"></div>
+          </div>
+          <span class="cc-time" id="ccDuration">0:00</span>
+        </div>
+        <div class="cc-extras">
+          <div class="cc-seek-btns">
+            <button class="cc-seek-btn" id="ccRewind">⏪ 10s</button>
+            <button class="cc-seek-btn" id="ccForward">10s ⏩</button>
+          </div>
+          <button class="cc-seek-btn" id="ccFullscreen" style="margin-left:auto">⛶ Full</button>
+        </div>
+      </div>
+
+      <!-- Guest volume display + fullscreen -->
+      <div class="guest-vol-row visible" id="guestVolBar">
+        <span class="guest-vol-label" id="guestVolDisplay">
+          <svg viewBox="0 0 24 24" width="13" height="13" style="vertical-align:middle;margin-right:3px;fill:currentColor"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02z"/></svg>
+          Vol: <strong id="guestVolReadout">100</strong>%
+        </span>
+        <button class="cc-seek-btn" id="guestFullscreen" style="margin-left:auto">⛶ Full</button>
+      </div>
+
+      <!-- Unlock sync -->
+      <div class="unlock-row hidden" id="unlockSyncRow">
+        <!-- <button class="d-btn d-btn-ghost" id="unlockSyncButton" type="button" style="border-radius:var(--r-sm)">Enable Guest Sync</button> -->
+      </div>
+
+      <!-- Queue collapsible -->
+      <div class="collapsible" id="queueSection">
+        <div class="collapsible-head" id="queueHead">
+          <div class="ch-left">
+            <span class="ch-title">Queue</span>
+            <span class="ch-count" id="queueCount">0</span>
+          </div>
+          <span class="ch-arrow" id="queueArrow">▼</span>
+        </div>
+        <div class="collapsible-body" id="queueBody">
+          <div class="cb-inner">
+            <!-- YouTube search (host only) -->
+            <div class="yt-search-wrap hidden" id="ytSearchPanel">
+              <div style="display:flex;align-items:center;gap:7px;margin-bottom:8px">
+                <svg style="width:16px;height:16px;fill:#ff4444;flex-shrink:0" viewBox="0 0 24 24"><path d="M21.58 7.19c-.23-.86-.91-1.54-1.77-1.77C18.25 5 12 5 12 5s-6.25 0-7.81.42c-.86.23-1.54.91-1.77 1.77C2 8.75 2 12 2 12s0 3.25.42 4.81c.23.86.91 1.54 1.77 1.77C5.75 19 12 19 12 19s6.25 0 7.81-.42c.86-.23 1.54-.91 1.77-1.77C22 15.25 22 12 22 12s0-3.25-.42-4.81zM10 15V9l5.2 3-5.2 3z"/></svg>
+                <span style="font-size:.82rem;font-weight:700">YouTube Search</span>
+              </div>
+              <div class="yt-search-bar">
+                <input type="text" id="ytSearchInput" placeholder="Search YouTube videos…" maxlength="100" />
+                <button class="yt-search-btn" id="ytSearchBtn" type="button">Search</button>
+              </div>
+              <div class="yt-results" id="ytResults">
+                <div class="yt-empty">Search for videos to load or queue them instantly.</div>
+              </div>
+              <div style="margin:10px 0;border-top:1px solid var(--border)"></div>
+            </div>
+
+            <!-- Guest song request -->
+            <div class="song-request-row hidden" id="songRequestPanel">
+              <input type="text" id="songRequestInput" placeholder="Request a song — paste YouTube URL…" maxlength="200" />
+              <button class="song-request-btn" id="songRequestButton" type="button">Request</button>
+            </div>
+
+            <!-- Add to queue row -->
+            <div class="queue-add-row">
+              <input type="text" id="queueUrlInput" placeholder="Paste a YouTube URL to add…" />
+              <button class="queue-add-btn" id="addQueueButton" type="button">+ Add</button>
+            </div>
+
+            <div id="queueList"></div>
+            <div class="empty-state hidden" id="queueEmpty">Queue is empty — add a YouTube video above.</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Chat collapsible -->
+      <div class="collapsible" id="chatSection">
+        <div class="collapsible-head" id="chatHead">
+          <div class="ch-left">
+            <span class="ch-title">Chat</span>
+            <span class="ch-count" id="chatCount">0</span>
+          </div>
+          <span class="ch-arrow" id="chatArrow">▼</span>
+        </div>
+        <div class="collapsible-body" id="chatBody">
+          <div class="cb-inner">
+            <div class="chat-feed" id="chatFeed"></div>
+            <div class="empty-state hidden" id="chatEmpty">No messages yet. Say hi!</div>
+            <div class="chat-form">
+              <input type="text" id="chatInput" maxlength="180" placeholder="Type a message…" />
+              <button class="chat-send-btn" id="sendChatButton" disabled>
+                <svg viewBox="0 0 24 24"><path d="M2.01 21 23 12 2.01 3 2 10l15 2-15 2z"/></svg>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Bottom padding for safe area -->
+      <div style="height:8px"></div>
+    </div><!-- end scroll-body -->
+
+    <!-- Bottom bar -->
+    <footer class="bottom-bar">
+      <div class="bb-left">
+        <div class="bb-art">
+          <svg viewBox="0 0 24 24"><path d="M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z"/></svg>
+        </div>
+        <div class="bb-track">
+          <div class="bb-title" id="nowbarTitle">Nothing playing</div>
+          <div class="bb-sub" id="nowbarRole">Ready</div>
+        </div>
+      </div>
+      <div class="bb-center">
+        <button class="bb-ctrl" id="bbPrev" disabled>
+          <svg viewBox="0 0 24 24"><path d="M6 6h2v12H6zm3.5 6 8.5 6V6z"/></svg>
+        </button>
+        <button class="bb-play" id="nowbarPlayBtn" disabled>
+          <svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+        </button>
+        <button class="bb-ctrl" id="bbNext" disabled>
+          <svg viewBox="0 0 24 24"><path d="M6 18l8.5-6L6 6v12zm2.5-6 8.5 6V6z"/></svg>
+        </button>
+      </div>
+      <div class="bb-right">
+        <div class="bb-sync waiting" id="nowbarSync"><span class="sdot"></span><span id="nowbarSyncTxt">Off</span></div>
+      </div>
+    </footer>
+
+  </div><!-- end app-main -->
+</div><!-- end #app -->
+
+<!-- ═══ QR CODE MODAL ═══════════════════════════════════════════ -->
+<div class="qr-modal-overlay" id="qrModalOverlay">
+  <div class="qr-modal" role="dialog" aria-label="Room invite QR code">
+    <div class="qr-modal-header">
+      <div class="qr-modal-title"><span style="color:var(--green)">Sync</span>Wave Invite</div>
+      <button class="qr-modal-close" id="qrModalClose" aria-label="Close">×</button>
+    </div>
+    <div class="qr-code-box" id="qrCodeBox"></div>
+    <div class="qr-modal-room">Room <strong id="qrRoomId">—</strong><br>Scan to join with the link below.</div>
+    <button class="d-btn d-btn-ghost" id="qrCopyLinkButton" type="button" style="width:100%">Copy Invite Link</button>
+  </div>
+</div>
+
+<script src="./qrcode_min.js"></script>
+
+<script>
+// ── DRAWER + COLLAPSIBLES UI ────────────────────────────────────
+(function() {
+  const menuBtn = document.getElementById('menuBtn');
+  const drawer  = document.getElementById('drawer');
+  const overlay = document.getElementById('drawerOverlay');
+  const closeBtn= document.getElementById('drawerClose');
+
+  function openDrawer()  { drawer.classList.add('open'); overlay.classList.add('open'); document.body.style.overflow='hidden'; }
+  function closeDrawer() { drawer.classList.remove('open'); overlay.classList.remove('open'); document.body.style.overflow=''; }
+
+  if (menuBtn)  menuBtn.addEventListener('click', openDrawer);
+  if (closeBtn) closeBtn.addEventListener('click', closeDrawer);
+  if (overlay)  overlay.addEventListener('click', closeDrawer);
+
+  // Drawer sub-panels toggle
+  function makeToggle(btnId, panelId) {
+    const btn   = document.getElementById(btnId);
+    const panel = document.getElementById(panelId);
+    if (!btn || !panel) return;
+    btn.addEventListener('click', function() {
+      panel.classList.toggle('hidden');
+    });
+  }
+  makeToggle('drawerRoomInfoBtn', 'drawerRoomInfo');
+  makeToggle('drawerSyncBtn', 'drawerSyncSettings');
+  makeToggle('drawerVolBtn', 'drawerVolControl');
+
+  // Collapsible queue
+  const queueHead  = document.getElementById('queueHead');
+  const queueBody  = document.getElementById('queueBody');
+  const queueArrow = document.getElementById('queueArrow');
+  if (queueHead) {
+    queueHead.addEventListener('click', function() {
+      const open = queueBody.classList.toggle('open');
+      queueArrow.classList.toggle('open', open);
+    });
+  }
+
+  // Collapsible chat
+  const chatHead  = document.getElementById('chatHead');
+  const chatBody  = document.getElementById('chatBody');
+  const chatArrow = document.getElementById('chatArrow');
+  if (chatHead) {
+    chatHead.addEventListener('click', function() {
+      const open = chatBody.classList.toggle('open');
+      chatArrow.classList.toggle('open', open);
+    });
+    // Auto-open chat after load
+    chatBody.classList.add('open');
+    chatArrow.classList.add('open');
+  }
+
+  // Sync preset radio options
+  document.querySelectorAll('.sync-option').forEach(function(opt) {
+    opt.addEventListener('click', function() {
+      document.querySelectorAll('.sync-option').forEach(function(o) { o.classList.remove('active'); });
+      opt.classList.add('active');
+      const preset = opt.dataset.preset;
+      const sel = document.getElementById('syncPresetSelect');
+      if (sel) { sel.value = preset; sel.dispatchEvent(new Event('change')); }
+    });
+  });
+
+  // Keep sync options in sync with select
+  const sel = document.getElementById('syncPresetSelect');
+  if (sel) {
+    sel.addEventListener('change', function() {
+      document.querySelectorAll('.sync-option').forEach(function(o) {
+        o.classList.toggle('active', o.dataset.preset === sel.value);
+      });
+    });
+  }
+
+  // Room bar copy button
+  const roomBarCopy = document.getElementById('roomBarCopy');
+  const copyRoomBtn = document.getElementById('copyRoomButton');
+  if (roomBarCopy && copyRoomBtn) {
+    roomBarCopy.addEventListener('click', function() { copyRoomBtn.click(); });
+  }
+
+  // Sync nowbarSync display
+  // Patch setStatus to also update bottom bar badge text
+  const origSetStatus = window._patchSetStatus;
+
+  // Fullscreen for cc controller
+  const ccFs = document.getElementById('ccFullscreen');
+  const gFs  = document.getElementById('guestFullscreen');
+  const videoWrap = document.getElementById('videoWrap');
+  function toggleFs() {
+    if (!document.fullscreenElement) { videoWrap && videoWrap.requestFullscreen().catch(function(){}); }
+    else document.exitFullscreen();
+  }
+  if (ccFs) ccFs.addEventListener('click', toggleFs);
+  if (gFs)  gFs.addEventListener('click', toggleFs);
+  document.addEventListener('fullscreenchange', function() {
+    const icon = document.fullscreenElement ? '✕ Exit' : '⛶ Full';
+    if (ccFs) ccFs.textContent = icon;
+    if (gFs)  gFs.textContent  = document.fullscreenElement ? '✕' : '⛶';
+  });
+
+})();
+</script>
+
+<script type="module" src="./syncwave-app.js"></script>
+</body>
+</html>
